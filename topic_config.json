@@ -1,0 +1,19 @@
+{
+  "code": "8.1",
+  "title": "构建 Agent 长程推理数据的开源工具",
+  "direction": "方向八 · 大模型数据",
+  "required_packages": [
+    "pydantic",
+    "datasets"
+  ],
+  "required_commands": [
+    "git",
+    "docker"
+  ],
+  "required_paths": [
+    "data/workspaces"
+  ],
+  "hardware_notes": [
+    "纯 CPU 可起步；具体科研或工业场景待选定"
+  ]
+}
