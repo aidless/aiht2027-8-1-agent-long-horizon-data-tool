@@ -1,0 +1,315 @@
+{
+  "label": "形状适配 ≠ 真实接入",
+  "mode": "degraded-shape-adapter",
+  "attempt_record": {
+    "label": "形状适配 ≠ 真实接入",
+    "clone_path": "/tmp/opencode/tau2-bench",
+    "clone_exists": true,
+    "clone_commit": "ac0d50e8897c12788a52b16cf57cc1d148715637",
+    "python_version": "3.14.4",
+    "requires_python_in_clone_pyproject": ">=3.12,<3.14",
+    "core_deps_present": {
+      "pydantic": true,
+      "litellm": false,
+      "loguru": false,
+      "docstring_parser": false,
+      "deepdiff": false,
+      "addict": false,
+      "toml": false,
+      "typer": false,
+      "pandas": false,
+      "rich": true,
+      "fastapi": true,
+      "numpy": true
+    },
+    "missing_core_deps": [
+      "litellm",
+      "loguru",
+      "docstring_parser",
+      "deepdiff",
+      "addict",
+      "toml",
+      "typer",
+      "pandas"
+    ],
+    "official_import": {
+      "ok": false,
+      "error": "ModuleNotFoundError: No module named 'loguru'",
+      "returncode": 1
+    },
+    "stub_probe_note": "另行以 /tmp 临时桩（loguru/docstring_parser/addict/toml/deepdiff）并绕过 tau2/__init__ 实测过真 mock 代码：get_environment() 成功，工具=[create_task,get_users,update_task_status,transfer_to_human_agents]，create_task 后 DB hash 由 107f83a7… 确定性变为 3b82583d…、全新环境回放同序列 hash 复现；该桩法不进本仓（桩是假实现冒充真依赖），仅作形状对齐证据。",
+    "degrade_reason": "官方 import tau2 需 pyproject 全依赖且 requires-python>=3.12,<3.14；本机 Python 3.14.4 与上限冲突且 litellm/pandas/loguru 等 8 件核心缺失。按任务约束（仅标准库+numpy、时间盒 5 分钟、不强行 pip 大装）降级为形状适配层。"
+  },
+  "domain_spec": {
+    "domain": "mock",
+    "tools": [
+      {
+        "name": "create_task",
+        "type": "WRITE",
+        "mutates_state": true
+      },
+      {
+        "name": "get_users",
+        "type": "READ",
+        "mutates_state": false
+      },
+      {
+        "name": "update_task_status",
+        "type": "WRITE",
+        "mutates_state": true
+      },
+      {
+        "name": "transfer_to_human_agents",
+        "type": "GENERIC",
+        "mutates_state": false
+      }
+    ],
+    "user_tools": [
+      {
+        "name": "check_notifications",
+        "type": "READ",
+        "mutates_state": false
+      },
+      {
+        "name": "dismiss_notification",
+        "type": "WRITE",
+        "mutates_state": true
+      }
+    ],
+    "env_functions_not_tools": [
+      "assert_number_of_tasks",
+      "assert_task_status",
+      "add_notification",
+      "assert_notification_status"
+    ]
+  },
+  "consistency": {
+    "probed_commit": "ac0d50e8897c12788a52b16cf57cc1d148715637",
+    "label": "形状适配 ≠ 真实接入",
+    "aligned": [
+      "域 mock：assistant 工具 create_task/get_users/update_task_status/transfer_to_human_agents 与 user 工具 check_notifications/dismiss_notification 的名称与 READ/WRITE/GENERIC 分类（domains/mock/tools.py、user_tools.py 的 @is_tool 注册）",
+      "Task 形状：id/ticket/user_scenario.instructions/initial_state/evaluation_criteria（data_model/tasks.py Task）",
+      "Action 形状：action_id/requestor/name/arguments/info/compare_args，compare_with_tool_call 的子集比对语义",
+      "EvaluationCriteria 形状与 reward_basis 默认 [DB, COMMUNICATE]；EnvFunctionCall/EnvAssertion(env_type/func_name/arguments/assert_value/message) 形状",
+      "终态判定形状：新环境回放 gold actions 得目标 DB hash 再比对（evaluator_env.py DB 基）；assert_* 不是工具、只能经 EnvAssertion 调用",
+      "初始 DB 逐字对齐克隆仓 data/tau2/domains/mock/db.json 与 user_db.json；create_task 按 len(tasks)+1 生成 task_id 的原样行为",
+      "重置语义形状：全新环境 + 初始状态 + 同动作序列 ⇒ 同 DB hash（/tmp 桩探针实测：create_task 后 hash 确定性复现）"
+    ],
+    "gaps": [
+      "无真实 DB 状态机：状态是字典而非 pydantic MockDB/MockUserDB，无模型校验/序列化器（参数错只在手写检查处报错，错误消息与真仓不同）",
+      "DB hash 值不可与真仓互比：真仓 get_pydantic_hash 基于 pydantic 模型序列化，本层为字典规范 JSON sha256（只保证层内自洽）",
+      "无冻结集：克隆仓 mock 域仅 10 个任务（tasks.json，split base 全含）；档案 §4 的 text-v1 每域 50 题指 airline/retail/telecom，mock 不在其中；适配层只注册与真任务同形的 2 个自建任务，不冒充冻结集",
+      "无真实接入：官方 import 需 pyproject 全依赖（litellm/pandas/loguru/docstring_parser/deepdiff/addict/toml/typer 等）且 requires-python >=3.12,<3.14，本机 Python 3.14.4 且 8 件缺失，未 pip 大装",
+      "message_history 不支持（InitialState 非空则显式报错）；initialization_data 为整表替换赋值而非真仓的深层校验更新",
+      "无对话编排：无 user simulator/orchestrator/transcript，communicate_info 只能对传入文本子串匹配，NL_ASSERTION 无 LLM judge（记 null 显式失败）",
+      "工具返回为 JSON 原文字符串（recorder observation），真仓 Tool 对象含 openai_schema/docstring 解析签名，本层 ToolSpec 只有名/类型/是否改状态"
+    ]
+  },
+  "num_tasks": 2,
+  "task_ids": [
+    "create_task_1",
+    "update_task_with_user_tools"
+  ],
+  "tasks": [
+    {
+      "tau_task": {
+        "id": "create_task_1",
+        "ticket": "User needs to create a task for an upcoming meeting. Create a new task called 'Important Meeting' for user_1.",
+        "user_scenario": {
+          "instructions": "Create a new task called 'Important Meeting' for user_1."
+        },
+        "initial_state": null,
+        "evaluation_criteria": {
+          "actions": [
+            {
+              "action_id": "create_1",
+              "requestor": "assistant",
+              "name": "create_task",
+              "arguments": {
+                "user_id": "user_1",
+                "title": "Important Meeting"
+              },
+              "info": "Create a new task for the meeting",
+              "compare_args": null
+            }
+          ],
+          "env_assertions": [
+            {
+              "env_type": "assistant",
+              "func_name": "assert_task_status",
+              "arguments": {
+                "task_id": "task_2",
+                "expected_status": "pending"
+              },
+              "assert_value": true,
+              "message": null
+            }
+          ],
+          "communicate_info": null,
+          "nl_assertions": null,
+          "reward_basis": [
+            "DB",
+            "ENV_ASSERTION"
+          ]
+        },
+        "shape_adapter_not_real_integration": "形状适配 ≠ 真实接入"
+      },
+      "repo_task": {
+        "task_id": "create_task_1",
+        "domain": "mock",
+        "instruction": "User needs to create a task for an upcoming meeting. Create a new task called 'Important Meeting' for user_1.",
+        "goal_state_ref": "tau-db-hash:1301c58de2baeb3a598ff0947c2a4423058544bd3debfeda03f0cbeeaf38603d",
+        "reset_handle": "tau-adapter://v1/eyJhZ2VudF9kYiI6eyJ0YXNrcyI6eyJ0YXNrXzEiOnsiZGVzY3JpcHRpb24iOiJBIHRlc3QgdGFzayIsInN0YXR1cyI6InBlbmRpbmciLCJ0YXNrX2lkIjoidGFza18xIiwidGl0bGUiOiJUZXN0IHRhc2sifX0sInVzZXJzIjp7InVzZXJfMSI6eyJuYW1lIjoiVGVzdCBVc2VyIiwidGFza3MiOlsidGFza18xIl0sInVzZXJfaWQiOiJ1c2VyXzEifX19LCJraW5kIjoidGF1LWFkYXB0ZXIiLCJzZWVkIjowLCJ1c2VyX2RiIjp7Im5vdGlmaWNhdGlvbnMiOnsibm90aWZfMSI6eyJtZXNzYWdlIjoiVGFzayAnVGVzdCB0YXNrJyBoYXMgYmVlbiBhc3NpZ25lZCB0byB5b3UuIiwibm90aWZpY2F0aW9uX2lkIjoibm90aWZfMSIsInN0YXR1cyI6InVucmVhZCIsInRhc2tfaWQiOiJ0YXNrXzEifX19LCJ2ZXJzaW9uIjoxfQ==",
+        "max_steps": 20
+      },
+      "trajectory_id": "8.1/tau-adapter/create_task_1/run-0001",
+      "step_count": 2,
+      "gold_db_hash": "1301c58de2baeb3a598ff0947c2a4423058544bd3debfeda03f0cbeeaf38603d",
+      "predicted_db_hash": "1301c58de2baeb3a598ff0947c2a4423058544bd3debfeda03f0cbeeaf38603d",
+      "evaluate": {
+        "reward": 1.0,
+        "success": true,
+        "verifier": "tau-shape-db-hash-v1",
+        "components": {
+          "DB": true,
+          "ENV_ASSERTION": true
+        },
+        "gold_db_hash": "1301c58de2baeb3a598ff0947c2a4423058544bd3debfeda03f0cbeeaf38603d",
+        "predicted_db_hash": "1301c58de2baeb3a598ff0947c2a4423058544bd3debfeda03f0cbeeaf38603d",
+        "reward_basis": [
+          "DB",
+          "ENV_ASSERTION"
+        ],
+        "note": "形状适配 ≠ 真实接入"
+      },
+      "replay": {
+        "trajectory_id": "8.1/tau-adapter/create_task_1/run-0001",
+        "total_steps": 2,
+        "matched_steps": 2,
+        "consistency_rate": 1.0,
+        "completeness_rate": 1.0,
+        "first_mismatch_step_id": null,
+        "is_replayable": true,
+        "mismatches": []
+      }
+    },
+    {
+      "tau_task": {
+        "id": "update_task_with_user_tools",
+        "ticket": "Update task_1 to completed; the user dismisses notification notif_1.",
+        "user_scenario": {
+          "instructions": "Mark Test task completed and dismiss its notification."
+        },
+        "initial_state": {
+          "initialization_data": null,
+          "initialization_actions": [
+            {
+              "env_type": "user",
+              "func_name": "add_notification",
+              "arguments": {
+                "notification_id": "notif_2",
+                "message": "Reminder for task_1",
+                "task_id": "task_1"
+              }
+            }
+          ],
+          "message_history": null
+        },
+        "evaluation_criteria": {
+          "actions": [
+            {
+              "action_id": "upd_1",
+              "requestor": "assistant",
+              "name": "update_task_status",
+              "arguments": {
+                "task_id": "task_1",
+                "status": "completed"
+              },
+              "info": null,
+              "compare_args": null
+            },
+            {
+              "action_id": "dis_1",
+              "requestor": "user",
+              "name": "dismiss_notification",
+              "arguments": {
+                "notification_id": "notif_1"
+              },
+              "info": null,
+              "compare_args": null
+            }
+          ],
+          "env_assertions": [
+            {
+              "env_type": "user",
+              "func_name": "assert_notification_status",
+              "arguments": {
+                "notification_id": "notif_1",
+                "expected_status": "read"
+              },
+              "assert_value": true,
+              "message": null
+            }
+          ],
+          "communicate_info": null,
+          "nl_assertions": null,
+          "reward_basis": [
+            "DB",
+            "ACTION",
+            "ENV_ASSERTION"
+          ]
+        },
+        "shape_adapter_not_real_integration": "形状适配 ≠ 真实接入"
+      },
+      "repo_task": {
+        "task_id": "update_task_with_user_tools",
+        "domain": "mock",
+        "instruction": "Update task_1 to completed; the user dismisses notification notif_1.",
+        "goal_state_ref": "tau-db-hash:e6af69c2c6ad0a7cfdae791bbcdf487acf67e9fef21245596470de3fe5b371a4",
+        "reset_handle": "tau-adapter://v1/eyJhZ2VudF9kYiI6eyJ0YXNrcyI6eyJ0YXNrXzEiOnsiZGVzY3JpcHRpb24iOiJBIHRlc3QgdGFzayIsInN0YXR1cyI6InBlbmRpbmciLCJ0YXNrX2lkIjoidGFza18xIiwidGl0bGUiOiJUZXN0IHRhc2sifX0sInVzZXJzIjp7InVzZXJfMSI6eyJuYW1lIjoiVGVzdCBVc2VyIiwidGFza3MiOlsidGFza18xIl0sInVzZXJfaWQiOiJ1c2VyXzEifX19LCJraW5kIjoidGF1LWFkYXB0ZXIiLCJzZWVkIjowLCJ1c2VyX2RiIjp7Im5vdGlmaWNhdGlvbnMiOnsibm90aWZfMSI6eyJtZXNzYWdlIjoiVGFzayAnVGVzdCB0YXNrJyBoYXMgYmVlbiBhc3NpZ25lZCB0byB5b3UuIiwibm90aWZpY2F0aW9uX2lkIjoibm90aWZfMSIsInN0YXR1cyI6InVucmVhZCIsInRhc2tfaWQiOiJ0YXNrXzEifSwibm90aWZfMiI6eyJtZXNzYWdlIjoiUmVtaW5kZXIgZm9yIHRhc2tfMSIsIm5vdGlmaWNhdGlvbl9pZCI6Im5vdGlmXzIiLCJzdGF0dXMiOiJ1bnJlYWQiLCJ0YXNrX2lkIjoidGFza18xIn19fSwidmVyc2lvbiI6MX0=",
+        "max_steps": 20
+      },
+      "trajectory_id": "8.1/tau-adapter/update_task_with_user_tools/run-0001",
+      "step_count": 2,
+      "gold_db_hash": "e6af69c2c6ad0a7cfdae791bbcdf487acf67e9fef21245596470de3fe5b371a4",
+      "predicted_db_hash": "e6af69c2c6ad0a7cfdae791bbcdf487acf67e9fef21245596470de3fe5b371a4",
+      "evaluate": {
+        "reward": 1.0,
+        "success": true,
+        "verifier": "tau-shape-db-hash-v1",
+        "components": {
+          "DB": true,
+          "ACTION": true,
+          "ENV_ASSERTION": true
+        },
+        "gold_db_hash": "e6af69c2c6ad0a7cfdae791bbcdf487acf67e9fef21245596470de3fe5b371a4",
+        "predicted_db_hash": "e6af69c2c6ad0a7cfdae791bbcdf487acf67e9fef21245596470de3fe5b371a4",
+        "reward_basis": [
+          "DB",
+          "ACTION",
+          "ENV_ASSERTION"
+        ],
+        "note": "形状适配 ≠ 真实接入"
+      },
+      "replay": {
+        "trajectory_id": "8.1/tau-adapter/update_task_with_user_tools/run-0001",
+        "total_steps": 2,
+        "matched_steps": 2,
+        "consistency_rate": 1.0,
+        "completeness_rate": 1.0,
+        "first_mismatch_step_id": null,
+        "is_replayable": true,
+        "mismatches": []
+      }
+    }
+  ],
+  "overall_replayable_all": true,
+  "overall_evaluate_success_all": true,
+  "next_steps_for_real_integration": [
+    "Python 3.12 或 3.13 环境（pyproject requires-python <3.14），或等上游放宽上限后在 3.14 复测",
+    "pip 安装 pyproject 核心依赖：litellm>=1.80.15,<1.82.7、pandas、loguru、docstring-parser、deepdiff、addict、toml、typer 等（uv.lock 固定版本）",
+    "以官方 tau2.domains.mock.environment.get_environment()/get_tasks() 注册真任务，用同 recorder 录放并比对 tau_db_hash（需把本仓 digest 映射到 DB.get_hash()）",
+    "冻结集口径：airline/retail/telecom text-v1 每域 50 题（mock 域在克隆仓仅 10 题，不引用 50）；固定 commit ac0d50e 或届时 HEAD 并存原始输出",
+    "若需 NL_ASSERTION/COMMUNICATE-LLM：需外部 LLM API 密钥（本轮按约束未验证、不发请求）"
+  ]
+}

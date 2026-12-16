@@ -76,3 +76,21 @@
 - 实测数字（`python3 scripts/run_demo.py`，6 步文件任务：建 summary.txt、追加、读回、写草稿、删草稿）：回放一致率 100%（6/6 步）、完整度 100%、首个不一致步骤为 null、`outcome.success=true`（reward 1.0，verifier `memfs-end-state-v1`）；终态文件 `notes.txt="hello\nworld\n"`、`summary.txt="summary:\nhello\n"`、`tmp.txt="scratch\n"`。导出 `results/demo_trajectories.jsonl` 与 `results/demo.json`；连跑两次两文件 sha256 一致（demo.json `c6b373c1…`、jsonl `bfc813bc…`），时间戳为固定基时刻+步号秒数，不用真实墙钟。
 - 测试：`python3 -m unittest discover -s tests -v` 共 12 项全过（原探针 3 项 + 新增 9 项），覆盖缺 reset_handle 拒绝（校验/读入/录制/写出四入口）、录放一致 100% 硬门、篡改第 2 步参数后回放检出且 `first_mismatch_step_id=2`、JSONL 双轨迹往返一致、按句柄重置恢复初始 digest。
 - 限制（不得外推）：仅迷你内存工作空间 + 脚本动作序列（agent_model=`unknown`，无真实 Agent/模型参与），单条轨迹；非 τ²-bench（τ³）真实环境，未接 airline/mock 域与真实 DB/工具，`goal_state_ref` 终态判定为自建字典比对。故本轮只证「schema+可重置+录放比对」闭环自洽；τ 域接入（mock/airline 本地环境、句柄映射到 DB snapshot、完整度/一致率同口径复测）与转换成本（人时/任务）为下一步，未测不写数字。
+
+## τ²-bench 接入尝试（2026-12-16 目标轮次 2）
+
+结果：**降级（形状适配 ≠ 真实接入）**。真实接入未达成，原因与证据如下，不冒充接入成功。
+
+尝试过程（限时，每步留痕）：
+
+1. 浅克隆成功：`git clone --depth 1 https://github.com/sierra-research/tau2-bench /tmp/opencode/tau2-bench`，HEAD=`ac0d50e8897c12788a52b16cf57cc1d148715637`（`ac0d50e Merge pull request #892 …`）。结构：`src/tau2/{domains/{mock,airline,retail,telecom,banking_knowledge,intake},environment,data_model,Evaluator…}`、`data/tau2/domains/mock/{db.json,user_db.json,tasks.json(10 题),policy.md}`。mock 域进程内 DB 属实（`MockDB` pydantic 模型 + `MockTools`），工具为 `create_task/get_users/update_task_status/transfer_to_human_agents`，user 工具 `check_notifications/dismiss_notification`，`assert_*` 非工具、经 `EnvAssertion` 调用。
+2. 官方 import 失败（真实路径，非桩）：子进程 `PYTHONPATH=<克隆>/src python3 -c "from tau2.domains.mock.environment import get_environment; …"` ⇒ `ModuleNotFoundError: No module named 'loguru'`（`tau2/__init__` 先拉 runner/agent/orchestrator 全图）。缺件清单（`importlib.util.find_spec` 实测）：核心依赖缺 `litellm、loguru、docstring_parser、deepdiff、addict、toml、typer、pandas` 共 8 件（已有 pydantic/numpy/rich/fastapi 等）；且克隆 `pyproject.toml` 写 `requires-python = ">=3.12,<3.14"`，本机 Python 3.14.4 与上限冲突。按约束（仅标准库+numpy、5 分钟时间盒、不强行 pip 大装 litellm/pandas、不向外部 LLM API 发请求）停止追装，转降级。
+3. 桩探针（仅 /tmp，不进本仓，仅作形状证据）：以 5 个临时桩模块（loguru/docstring_parser/addict/toml/deepdiff）并绕过 `tau2/__init__` 后，真 `get_environment()` 可运行：初始 DB hash `107f83a7…`，`create_task(user_1, Important Meeting)` 后确定性变为 `3b82583d…`，全新环境回放同序列 hash 复现，`assert_task_status(completed)` 断言路径通，mock 任务共 10 个（`create_task_1` 等，split base 全含）。结论：mock 核心逻辑本身轻量，但官方入口依赖图重——这是降级而非硬凑的依据；桩是假实现，不冒充真依赖、不入仓。
+
+降级交付（仓内）：
+
+- `src/tau_adapter.py`：按上述实测形状实现 `DomainSpec`（工具注册表）、`TauTask/TauAction/EnvFunctionCall/EnvAssertion/EvaluationCriteria/InitialState`、`AdapterEnv`（包装 `MemoryWorkspace`，DB 存 `db.json`，满足 recorder 的 `reset/apply/state_digest` 协议）、`to_repo_task()`（tau Task → 本仓 Task，`goal_state_ref=tau-db-hash:<目标hash>`）、`evaluate_task()`（独立终态判定：新环境回放 gold actions 得目标 hash 再比对，`reward_basis` 分量门控，与录制环境分离）。`CONSISTENCY` 写明对齐项（工具名/类型、Task/Action/Criteria 形状、DB 基终态、初始 DB 与克隆仓 `db.json/user_db.json` 逐字同形）与缺口（无 pydantic 真 DB 状态机故 hash 值不可与真仓互比、无冻结 50 题集——mock 仅 10 题且不在 text-v1 的 airline/retail/telecom 50/域之列、`message_history` 显式拒绝、`NL_ASSERTION` 无 judge 记 null、无对话编排）。模块头与常量 `SHAPE_ADAPTER_NOT_REAL_INTEGRATION` 明确标注「形状适配 ≠ 真实接入」。
+- `scripts/run_tau_adapter_demo.py` + `results/tau_adapter_demo.json`（含完整尝试记录）+ `results/tau_adapter_trajectories.jsonl`：注册 2 个同真仓形状任务（`create_task_1`、`update_task_with_user_tools`），脚本化 oracle（无 LLM）经 recorder 录放：每任务 2 步、回放 2/2、一致率 100%、完整度 100%、终态独立判定 `success=true/reward=1.0`；gold hash 分别 `1301c58d…/e6af69c2…`（适配层字典 hash，与真仓 hash 不可互比）；连跑两次两文件 sha256 一致（不含墙钟）。
+- `tests/test_tau_adapter.py`：新增 24 项（注册表与真 mock 对齐、防自创工具名、compare_args 子集语义、录放 100% 硬门、篡改第 2 步检出且定位、独立判定不改传入环境、basis 门控含 NL=null 显式失败、等价路径过 DB 基、错误终态必失败、`initialization_data/actions` 生效而 `message_history` 拒绝、缺口留痕）。全量 `python3 -m unittest discover -s tests` 共 36 项全过。
+
+真实域接入的下一步前置（未满足前不得称真实接入）：① Python 3.12/3.13 环境（或上游放宽 `<3.14` 后在 3.14 复测）；② 按克隆仓 `uv.lock/pyproject` 装核心依赖（litellm 钉版 `>=1.80.15,<1.82.7`、pandas、loguru、docstring-parser、deepdiff、addict、toml、typer 等）；③ 以官方 `get_environment()/get_tasks()` 注册真任务，把本仓 `state_digest` 映射到真 `DB.get_hash()` 同口径复测一致率；④ 冻结集口径固定：airline/retail/telecom `text-v1` 每域 50 题，mock 域以克隆仓 10 题为准、固定 commit 并存原始输出；⑤ 若需 `NL_ASSERTION`/LLM 用户须备外部 LLM API 密钥（本轮按约束未验证、零请求）。
