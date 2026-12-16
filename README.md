@@ -25,6 +25,9 @@ python3 src/env_probe.py
 
 # 把探针报告存盘
 python3 src/env_probe.py --output results/env_probe.json
+
+# 最小可回放闭环 demo（录制→回放验证→导出 JSONL，实测见 RESEARCH.md「本轮实测」）
+python3 scripts/run_demo.py
 ```
 
 ## 课题要点（官网摘要）

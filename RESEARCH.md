@@ -67,3 +67,12 @@
 - 判据硬门：硬门预先写死：回放步级 state_digest_after 与录制时 100% 一致且三元组完整度 100% 才算可回放；任一步不一致记录类别（时间依赖/随机源/外部 IO）回炉，禁用大体一致放行。
 - 当前阻塞/下一步：正式科研/工业场景待选定，公开域可绕过先行；需 pydantic/datasets（本机未装，属管线前置）。
 - 依据：本地五簇深挖档案 `aiht2027-research/dossiers/agent-data-eval-cluster.md §3.1`（外部数字仅引用其中已核验标注者，未核实项不得引用）。本节是研究设计回写，不代表核心原型已完成。
+
+## 本轮实测（2026-12-16 全做批次）
+
+最小可回放闭环原型已落地并实测（Python 3.14，仅标准库，dataclass 实现 schema；pydantic/datasets 未装，不依赖）：
+
+- 产物：`src/trajectory.py`（档案 §2 schema + JSONL 导出/读入 + 缺 `reset_handle` 拒绝进评测集的校验）、`src/workspace_env.py`（确定性内存文件系统 write/append/read/delete/list，状态=文件字典，digest=规范序列化后 sha256，按 `memfs://v1/` 句柄含 seed+初始状态重置）、`src/recorder.py`（录制器 + 回放器，逐步比对 `state_digest_after`，报告一致率、首个不一致步与类别归因 time_dependency/random_source_unfixed/external_io/state_divergence）、`scripts/run_demo.py`、`tests/test_trajectory.py`。
+- 实测数字（`python3 scripts/run_demo.py`，6 步文件任务：建 summary.txt、追加、读回、写草稿、删草稿）：回放一致率 100%（6/6 步）、完整度 100%、首个不一致步骤为 null、`outcome.success=true`（reward 1.0，verifier `memfs-end-state-v1`）；终态文件 `notes.txt="hello\nworld\n"`、`summary.txt="summary:\nhello\n"`、`tmp.txt="scratch\n"`。导出 `results/demo_trajectories.jsonl` 与 `results/demo.json`；连跑两次两文件 sha256 一致（demo.json `c6b373c1…`、jsonl `bfc813bc…`），时间戳为固定基时刻+步号秒数，不用真实墙钟。
+- 测试：`python3 -m unittest discover -s tests -v` 共 12 项全过（原探针 3 项 + 新增 9 项），覆盖缺 reset_handle 拒绝（校验/读入/录制/写出四入口）、录放一致 100% 硬门、篡改第 2 步参数后回放检出且 `first_mismatch_step_id=2`、JSONL 双轨迹往返一致、按句柄重置恢复初始 digest。
+- 限制（不得外推）：仅迷你内存工作空间 + 脚本动作序列（agent_model=`unknown`，无真实 Agent/模型参与），单条轨迹；非 τ²-bench（τ³）真实环境，未接 airline/mock 域与真实 DB/工具，`goal_state_ref` 终态判定为自建字典比对。故本轮只证「schema+可重置+录放比对」闭环自洽；τ 域接入（mock/airline 本地环境、句柄映射到 DB snapshot、完整度/一致率同口径复测）与转换成本（人时/任务）为下一步，未测不写数字。

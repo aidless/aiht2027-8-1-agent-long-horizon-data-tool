@@ -1,0 +1,44 @@
+{
+  "trajectory_id": "8.1/custom/file-task-001/run-0001",
+  "schema_version": "1.0",
+  "task": {
+    "task_id": "file-task-001",
+    "domain": "custom",
+    "instruction": "整理笔记：新建 summary.txt 并写入首行与 hello，在 notes.txt 末尾追加 world，写一份临时草稿后删除草稿。",
+    "goal_state_ref": "memfs-end-state-v1:notes.txt+summary.txt",
+    "reset_handle": "memfs://v1/eyJpbml0aWFsX2ZpbGVzIjp7Im5vdGVzLnR4dCI6ImhlbGxvXG4iLCJ0bXAudHh0Ijoic2NyYXRjaFxuIn0sImtpbmQiOiJtZW1mcyIsInNlZWQiOjQyLCJ2ZXJzaW9uIjoxfQ==",
+    "max_steps": 10
+  },
+  "step_count": 6,
+  "num_steps": 6,
+  "consistency_rate": 1.0,
+  "matched_steps": 6,
+  "total_steps": 6,
+  "completeness_rate": 1.0,
+  "first_mismatch_step_id": null,
+  "mismatches": [],
+  "outcome": {
+    "reward": 1.0,
+    "verifier": "memfs-end-state-v1",
+    "success": true
+  },
+  "initial_files": {
+    "notes.txt": "hello\n",
+    "tmp.txt": "scratch\n"
+  },
+  "final_files": {
+    "notes.txt": "hello\nworld\n",
+    "summary.txt": "summary:\nhello\n",
+    "tmp.txt": "scratch\n"
+  },
+  "replay_report": {
+    "trajectory_id": "8.1/custom/file-task-001/run-0001",
+    "total_steps": 6,
+    "matched_steps": 6,
+    "consistency_rate": 1.0,
+    "completeness_rate": 1.0,
+    "first_mismatch_step_id": null,
+    "is_replayable": true,
+    "mismatches": []
+  }
+}
