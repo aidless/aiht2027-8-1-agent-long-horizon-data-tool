@@ -1,0 +1,136 @@
+{
+  "label": "τ²-bench mock 域真实接入（2026-12-16 目标轮次 3）",
+  "mode": "real-integration",
+  "success": true,
+  "install_record": {
+    "venv_python": "/tmp/opencode/tau-venv313/bin/python",
+    "python_version": "3.13.16",
+    "tau2_clone_dir": "/tmp/opencode/tau2-bench",
+    "tau2_commit": "ac0d50e8897c12788a52b16cf57cc1d148715637",
+    "tau2_package_version": "2.0.0",
+    "litellm_version": "1.81.11",
+    "audioop_lts_version": "0.3.1",
+    "install_commands": [
+      "python3.13 -m venv /tmp/opencode/tau-venv313",
+      "UV_PROJECT_ENVIRONMENT=/tmp/opencode/tau-venv313 uv sync --project /tmp/opencode/tau2-bench --frozen --python /home/liuzewen/.local/bin/python3.13",
+      "uv pip install --python /tmp/opencode/tau-venv313/bin/python audioop-lts  # Python 3.13 已移除标准库 audioop，tau2 包入口急切导入 voice 工具链需要它"
+    ]
+  },
+  "task": {
+    "id": "create_task_1_with_env_assertions",
+    "ticket": "User needs to create a task for an upcoming meeting. Create a new task called 'Important Meeting' for user_1.",
+    "num_mock_tasks_total": 10,
+    "reward_basis": [
+      "DB",
+      "ENV_ASSERTION"
+    ],
+    "gold_actions": [
+      {
+        "name": "create_task",
+        "requestor": "assistant",
+        "arguments": {
+          "user_id": "user_1",
+          "title": "Important Meeting"
+        }
+      }
+    ],
+    "env_assertions": [
+      {
+        "env_type": "assistant",
+        "func_name": "assert_task_status",
+        "arguments": {
+          "task_id": "task_2",
+          "expected_status": "pending"
+        }
+      }
+    ],
+    "initial_state_present": false
+  },
+  "repo_task": {
+    "task_id": "create_task_1_with_env_assertions",
+    "domain": "mock",
+    "instruction": "User needs to create a task for an upcoming meeting. Create a new task called 'Important Meeting' for user_1.",
+    "goal_state_ref": "tau2-official-db-hash:3b82583d5c026d816c5a32430fb3ab8d42b72ec2b91cd5cafaab817e0e05b00c",
+    "reset_handle": "tau-real://v1/eyJhZ2VudF9kYiI6eyJ0YXNrcyI6eyJ0YXNrXzEiOnsiZGVzY3JpcHRpb24iOiJBIHRlc3QgdGFzayIsInN0YXR1cyI6InBlbmRpbmciLCJ0YXNrX2lkIjoidGFza18xIiwidGl0bGUiOiJUZXN0IHRhc2sifX0sInVzZXJzIjp7InVzZXJfMSI6eyJuYW1lIjoiVGVzdCBVc2VyIiwidGFza3MiOlsidGFza18xIl0sInVzZXJfaWQiOiJ1c2VyXzEifX19LCJraW5kIjoidGF1LXJlYWwiLCJzZWVkIjowLCJ0YXNrX2lkIjoiY3JlYXRlX3Rhc2tfMV93aXRoX2Vudl9hc3NlcnRpb25zIiwidXNlcl9kYiI6eyJub3RpZmljYXRpb25zIjp7Im5vdGlmXzEiOnsibWVzc2FnZSI6IlRhc2sgJ1Rlc3QgdGFzaycgaGFzIGJlZW4gYXNzaWduZWQgdG8geW91LiIsIm5vdGlmaWNhdGlvbl9pZCI6Im5vdGlmXzEiLCJzdGF0dXMiOiJ1bnJlYWQiLCJ0YXNrX2lkIjoidGFza18xIn19fSwidmVyc2lvbiI6MX0=",
+    "max_steps": 20
+  },
+  "trajectory_id": "8.1/tau-real/create_task_1_with_env_assertions/run-0001",
+  "step_count": 1,
+  "steps": [
+    {
+      "step_id": 0,
+      "actor": "agent",
+      "action": {
+        "type": "tool_call",
+        "name": "create_task",
+        "args": {
+          "user_id": "user_1",
+          "title": "Important Meeting"
+        }
+      },
+      "observation": "{\"task_id\": \"task_2\", \"title\": \"Important Meeting\", \"description\": null, \"status\": \"pending\"}",
+      "state_digest_before": "37a0f51a42887b3cbeb93d2da3fab0b7ff80d2b226af027ac74b2c92ba00d75a",
+      "state_digest_after": "5691c8f6e809b1455504226822fabbdf548debd58f02873362b9d71aedd6e47b",
+      "timestamp": "2026-12-16T00:00:00Z"
+    }
+  ],
+  "digests": {
+    "definition": "sha256(json.dumps({agent_db,user_db} model_dump(mode='json'), sort_keys, separators=(',',':')))",
+    "initial_state_digest": "37a0f51a42887b3cbeb93d2da3fab0b7ff80d2b226af027ac74b2c92ba00d75a",
+    "final_state_digest": "5691c8f6e809b1455504226822fabbdf548debd58f02873362b9d71aedd6e47b"
+  },
+  "official_hashes": {
+    "initial": {
+      "agent_db_hash_official": "107f83a70b7bf4f616e283b0b0b8451346fe7681173398d4498a1ec15c5fdfc6",
+      "user_db_hash_official": "4cf3d22eed6962ba202c8738421d8a2286d2b5a0cad1372922c928be09ccbfac"
+    },
+    "recorded_final": {
+      "agent_db_hash_official": "3b82583d5c026d816c5a32430fb3ab8d42b72ec2b91cd5cafaab817e0e05b00c",
+      "user_db_hash_official": "4cf3d22eed6962ba202c8738421d8a2286d2b5a0cad1372922c928be09ccbfac"
+    },
+    "replay_final": {
+      "agent_db_hash_official": "3b82583d5c026d816c5a32430fb3ab8d42b72ec2b91cd5cafaab817e0e05b00c",
+      "user_db_hash_official": "4cf3d22eed6962ba202c8738421d8a2286d2b5a0cad1372922c928be09ccbfac"
+    },
+    "gold_final": {
+      "agent_db_hash_official": "3b82583d5c026d816c5a32430fb3ab8d42b72ec2b91cd5cafaab817e0e05b00c",
+      "user_db_hash_official": "4cf3d22eed6962ba202c8738421d8a2286d2b5a0cad1372922c928be09ccbfac"
+    },
+    "recorded_equals_gold_agent": true,
+    "replay_equals_recorded_agent": true
+  },
+  "replay": {
+    "trajectory_id": "8.1/tau-real/create_task_1_with_env_assertions/run-0001",
+    "total_steps": 1,
+    "matched_steps": 1,
+    "consistency_rate": 1.0,
+    "completeness_rate": 1.0,
+    "first_mismatch_step_id": null,
+    "is_replayable": true,
+    "mismatches": []
+  },
+  "terminal_evaluation_official": {
+    "verifier": "tau2-official-EnvironmentEvaluator",
+    "reward": 1.0,
+    "success": true,
+    "reward_basis": [
+      "DB",
+      "ENV_ASSERTION"
+    ],
+    "reward_breakdown": {
+      "DB": 1.0,
+      "ENV_ASSERTION": 1.0
+    },
+    "db_match": true,
+    "db_reward": 1.0,
+    "env_assertions": [
+      {
+        "func_name": "assert_task_status",
+        "met": true,
+        "reward": 1.0
+      }
+    ],
+    "unevaluated_basis_note": "EnvironmentEvaluator 只评 DB/ENV_ASSERTION；本任务 basis 不含 NL_ASSERTION/COMMUNICATE/ACTION，故无未评项（若 basis 含之须另路评）"
+  },
+  "trajectories_jsonl": "results/tau_real_trajectories.jsonl"
+}

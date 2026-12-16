@@ -94,3 +94,26 @@
 - `tests/test_tau_adapter.py`：新增 24 项（注册表与真 mock 对齐、防自创工具名、compare_args 子集语义、录放 100% 硬门、篡改第 2 步检出且定位、独立判定不改传入环境、basis 门控含 NL=null 显式失败、等价路径过 DB 基、错误终态必失败、`initialization_data/actions` 生效而 `message_history` 拒绝、缺口留痕）。全量 `python3 -m unittest discover -s tests` 共 36 项全过。
 
 真实域接入的下一步前置（未满足前不得称真实接入）：① Python 3.12/3.13 环境（或上游放宽 `<3.14` 后在 3.14 复测）；② 按克隆仓 `uv.lock/pyproject` 装核心依赖（litellm 钉版 `>=1.80.15,<1.82.7`、pandas、loguru、docstring-parser、deepdiff、addict、toml、typer 等）；③ 以官方 `get_environment()/get_tasks()` 注册真任务，把本仓 `state_digest` 映射到真 `DB.get_hash()` 同口径复测一致率；④ 冻结集口径固定：airline/retail/telecom `text-v1` 每域 50 题，mock 域以克隆仓 10 题为准、固定 commit 并存原始输出；⑤ 若需 `NL_ASSERTION`/LLM 用户须备外部 LLM API 密钥（本轮按约束未验证、零请求）。
+
+## τ² mock 域真接入（2026-12-16 目标轮次 3）
+
+结果：**真接入跑通**（上一节降级路径 `src/tau_adapter.py` 保留不动，本轮另立真桥 `src/tau_bridge.py`，两者口径分开、不互相冒充）。
+
+环境与复现（版本钉扎，~/tmp/opencode/tau-venv313，Python 3.13.16）：
+
+```bash
+python3.13 -m venv /tmp/opencode/tau-venv313
+UV_PROJECT_ENVIRONMENT=/tmp/opencode/tau-venv313 uv sync --project /tmp/opencode/tau2-bench --frozen --python /home/liuzewen/.local/bin/python3.13
+uv pip install --python /tmp/opencode/tau-venv313/bin/python audioop-lts   # tau2==2.0.0 editable，commit ac0d50e8897c；litellm 1.81.11（pyproject 钉 >=1.80.15,<1.82.7，uv.lock 命中）
+/tmp/opencode/tau-venv313/bin/python scripts/run_tau_real_demo.py
+```
+
+踩到的真坑（已留痕、非桩绕过）：① `uv sync` 默认会选托管 Python 3.12.15，须显式 `--python` 钉本机 3.13，否则 venv 不是 3.13；② Python 3.13 已移除标准库 `audioop` 模块，而官方 `tau2/__init__` 急切导入 runner→registry→agent→voice 工具链，真导入在 3.13 下先撞 `ModuleNotFoundError: No module named 'audioop'`——正解是装官方替代包 `audioop-lts==0.3.1`（真包，非桩模块，与上轮降级时 /tmp 临时桩法无关），装后真导入通。
+
+接入路径（无外部 LLM API，脚本化 oracle 驱动）：官方注册 `tau2.registry.registry.get_env_constructor("mock")` / `get_tasks_loader("mock")` 加载 mock 任务集（10 题）；选任务 `create_task_1_with_env_assertions`（mock 集首个 `reward_basis=[DB, ENV_ASSERTION]` 的任务，官方 `EnvironmentEvaluator` 可全评；集首 `create_task_1` 默认基含 COMMUNICATE 且另有 NL 断言任务，均避开）。以任务 gold actions 构造合法工具序列，经官方 `Environment.get_response(ToolCall)` 在真 `Environment`（真 `MockDB/MockUserDB` pydantic 状态机）执行 1 步 `create_task(user_1, "Important Meeting")`；本仓 digest 口径 = 双库 `model_dump(mode="json")` 规范序列化（sort_keys、无空白）sha256（定义写在 `src/tau_bridge.py` 模块头），与官方 `DB.get_hash()` 双口径并存留痕、互不冒充；`reset_handle=tau-real://v1/<b64>` 编基库快照 + task_id + seed，reset 时以快照新建真环境并调官方 `set_state` 应用任务 initial_state。
+
+实测数字（`results/tau_real_demo.json`，连跑两次两文件 sha256 一致：demo `4d35d583…`、jsonl `3cf51e13…`）：任务 `create_task_1_with_env_assertions`，1 步（gold 动作即录制动作，oracle 回放同序列）；回放 1/1、一致率 100%、完整度 100%、`is_replayable=true`；官方 DB hash：初始 `107f83a7…`（agent）/`4cf3d22e…`（user）→ 录制后 `3b82583d…`/`4cf3d22e…`，回放终态与录制终态、gold 终态三者逐字相等；本仓 digest 初始 `37a0f51a…` → 终态 `5691c8f6…`。官方终态判定器 `EnvironmentEvaluator.calculate_reward`：`reward=1.0`、`db_match=true`、`ENV_ASSERTION` 的 `assert_task_status(task_2→pending)` met=true。该判定器内部另开 predicted/gold 两套真环境回放算分，与录制进程分离；其任务消息序列（AssistantMessage+ToolMessage）由桥接层在 `get_response` 时同步收集。
+
+测试：`tests/test_tau_bridge.py` 新增 11 项（纯函数层：digest 确定性/键序无关/形状拒绝、handle 往返与非法句柄拒绝、fake-env 双库快照、未 reset 守卫显式失败；真导入冒烟 1 项由环境变量 `TAU_BRIDGE_REAL_SMOKE=1` 门控，缺依赖 skip 并注明）。双版本全仓：系统 Python 3.14.4 `python3 -m unittest discover -s tests` 共 47 项 OK（既有 36 项无回归 + 新增 11 项中纯函数 10 项过、真冒烟 skip 1）；3.13 venv 同命令 47 项 OK（skip 1）；3.13 venv + `TAU_BRIDGE_REAL_SMOKE=1` 单跑桥测试 11 项全过（含真冒烟）。
+
+未决/不得外推：① 仅 mock 单域单任务 1 步（gold 动作驱动），非冻结集（mock 10 题）、非 airline/retail/telecom text-v1 50 题/域，未测转换成本（人时/任务）；② 官方判定只覆盖 DB/ENV_ASSERTION 基，NL_ASSERTION/COMMUNICATE/ACTION 基任务（如集首 `create_task_1`）须另路 evaluator + LLM judge，本轮按约束零外部请求、未评；③ agent 为脚本化 oracle（`agent_model=rule:scripted-oracle(gold-actions)`），无真实 Agent/LLM 对话，对话编排（user simulator/orchestrator）未接入；④ `message_history` 型任务走官方 `set_state` 回放但本桥未选此类任务实测（已验证路径：gold 环境 set_state 同口径，下一步可扩）。
